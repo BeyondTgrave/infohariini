@@ -1,0 +1,6 @@
+# Normalisasi line ending: simpan LF di repo agar aman untuk Docker/Linux.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary

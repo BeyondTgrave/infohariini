@@ -1,0 +1,28 @@
+name: Refresh InfoHariIni
+
+# Scheduler opsional: panggil /api/cron tiap 30 menit agar baseline lalu
+# lintas dan arsip berita tetap terisi walau dashboard tidak dibuka.
+# Set secrets di GitHub: INFOHARIINI_APP_URL (mis. https://infohariini.vercel.app)
+# dan CRON_SECRET (harus sama dengan env CRON_SECRET di hosting).
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-cron:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Panggil endpoint /api/cron
+        env:
+          APP_URL: ${{ secrets.INFOHARIINI_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Secrets INFOHARIINI_APP_URL / CRON_SECRET belum diatur — lewati."
+            exit 0
+          fi
+          curl -fsS --max-time 80 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${APP_URL%/}/api/cron"
