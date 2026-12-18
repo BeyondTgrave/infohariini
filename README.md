@@ -1,11 +1,11 @@
-# InfoHariIni
+﻿# InfoHariIni
 
 Dashboard informasi harian pribadi untuk **Jakarta**: berita terkini, cuaca, kualitas udara, kepadatan lalu lintas, dan gempa terbaru — dalam satu layar bertema gelap.
 
 Dibangun dengan Next.js 16 (App Router), React 19, Tailwind CSS 4, Recharts, Leaflet, dan libSQL/SQLite.
 
 - Repository: <https://github.com/BeyondTgrave/infohariini> (public)
-- Docker: host port **3001** → container 3000 (dibedakan dari aplikasi surat keluar yang memakai 8501).
+- Docker: host port **8088** → container 3000 (dibedakan dari aplikasi surat keluar yang memakai 8501).
 
 ## Fitur
 
@@ -26,7 +26,7 @@ npm install
 npm run dev
 ```
 
-Buka <http://localhost:3000>. Untuk menjalankan sebagai container (mis. di Main PC) di port **3001**, lihat bagian [Docker](#docker-deploy-ke-main-pc).
+Buka <http://localhost:3000>. Untuk menjalankan sebagai container (mis. di Main PC) di port **8088**, lihat bagian [Docker](#docker-deploy-ke-main-pc).
 
 Tanpa konfigurasi apa pun, aplikasi sudah berjalan:
 
@@ -52,7 +52,7 @@ Selama `TOMTOM_API_KEY` kosong, seluruh tampilan lalu lintas tetap berfungsi den
 | `LOCAL_DB_FILE` | Opsional | Nama file SQLite di folder `data/` (default `infohariini.db`). |
 | `CRON_SECRET` | Wajib di produksi | Melindungi `GET /api/cron`. Di development tanpa secret, endpoint terbuka. |
 | `NEXT_PUBLIC_SITE_URL` | Opsional | URL publik untuk metadata Open Graph. |
-| `APP_PORT` | Opsional (Docker) | Port host untuk `docker-compose.yml` (default `3001`). Container tetap di 3000. |
+| `APP_PORT` | Opsional (Docker) | Port host untuk `docker-compose.yml` (default `8088`). Container tetap di 3000. |
 | `ENABLE_INTERNAL_CRON` | Opsional (Docker) | `1` = scheduler internal refresh data tiap N menit (sudah diset di `docker-compose.yml`). |
 | `CRON_INTERVAL_MINUTES` | Opsional | Interval scheduler internal dalam menit (default `30`, minimal `5`). |
 
@@ -105,7 +105,7 @@ Dihitung di `src/lib/news.ts` (`computeTrendingTopics`):
 
 ## Docker (deploy ke Main PC)
 
-Port host default **3001** (container mendengarkan di 3000). Aplikasi surat keluar memakai 8501, jadi tidak bentrok.
+Port host default **8088** (container mendengarkan di 3000). Aplikasi surat keluar memakai 8501, jadi tidak bentrok.
 
 ```bash
 git clone https://github.com/BeyondTgrave/infohariini.git
@@ -116,8 +116,8 @@ cp .env.example .env
 # edit .env:
 #   TOMTOM_API_KEY=...              → mengaktifkan lalu lintas live (tanpa ini = mode simulasi)
 #   CRON_SECRET=...                 → melindungi /api/cron
-#   APP_PORT=3001                   → port host (opsional)
-#   NEXT_PUBLIC_SITE_URL=http://IP-MAIN-PC:3001
+#   APP_PORT=8088                   → port host (opsional)
+#   NEXT_PUBLIC_SITE_URL=http://IP-MAIN-PC:8088
 
 # Build image + jalankan di background
 docker compose up -d --build
@@ -127,15 +127,39 @@ docker compose ps
 docker compose logs -f app
 ```
 
-Buka `http://localhost:3001` (di PC itu) atau `http://<IP-Main-PC>:3001` dari perangkat lain di jaringan yang sama. Jika dari perangkat lain tidak bisa dibuka, buka firewall host untuk TCP 3001 (mis. `sudo ufw allow 3001/tcp` di Linux).
+Buka `http://localhost:8088` (di PC itu) atau `http://<IP-Main-PC>:8088` dari perangkat lain di jaringan yang sama. Jika dari perangkat lain tidak bisa dibuka, buka firewall host untuk TCP 8088 (mis. `sudo ufw allow 8088/tcp` di Linux).
 
 - **Data persisten** (SQLite: arsip berita, cache, snapshot lalu lintas) tersimpan di Docker named volume `infohariini-data` → `/app/data`. Data tidak hilang saat `docker compose up -d --build` ulang. Hapus dengan `docker compose down -v` (berhati-hati: menghapus data).
 - **Scheduler internal** aktif otomatis (`ENABLE_INTERNAL_CRON=1`): log `[cron:internal] scheduler aktif` muncul ±6 detik setelah start dan refresh berjalan tiap 30 menit.
 - **Update versi:** `git pull && docker compose up -d --build`.
 - **Ganti port host:** ubah `APP_PORT` di `.env` lalu `docker compose up -d`.
-- **Cek kesehatan:** `curl http://localhost:3001/api/health`.
-- **Tanpa Docker Compose:** `docker build -t infohariini .` lalu `docker run -d --name infohariini -p 3001:3000 -v infohariini-data:/app/data --env-file .env infohariini`. (Scheduler internal hanya otomatis aktif lewat compose; tambahkan `-e ENABLE_INTERNAL_CRON=1` bila perlu.)
+- **Cek kesehatan:** `curl http://localhost:8088/api/health`.
+- **Tanpa Docker Compose:** `docker build -t infohariini .` lalu `docker run -d --name infohariini -p 8088:3000 -v infohariini-data:/app/data --env-file .env infohariini`. (Scheduler internal hanya otomatis aktif lewat compose; tambahkan `-e ENABLE_INTERNAL_CRON=1` bila perlu.)
 - Image memakai Next.js `output: "standalone"` (Node 24 Alpine), berjalan sebagai user non-root `nextjs`, dan memiliki `HEALTHCHECK` ke `/api/health`.
+
+### Troubleshooting port di Windows
+
+Jika `docker compose up` gagal dengan pesan seperti:
+
+```text
+ports are not available: exposing port TCP 0.0.0.0:3001 ... bind: An attempt was made to access a socket in a way forbidden by its access permissions
+```
+
+itu bukan bug aplikasi: port host tersebut sedang berada di rentang yang dipesan Windows/Hyper-V/WinNAT (sering terjadi setelah restart/update Windows). Cek rentang yang dipesan:
+
+```powershell
+netsh interface ipv4 show excludedportrange protocol=tcp
+```
+
+Pilih `APP_PORT` di luar rentang tersebut dan pastikan tidak dipakai aplikasi lain, misalnya `18080`:
+
+```powershell
+# ubah baris APP_PORT di .env, mis. menjadi 18080
+notepad .env
+docker compose up -d
+```
+
+Default repo sekarang memakai host port **8088** (di luar rentang umum 2989–3788 dan berbeda dari aplikasi surat 8501). Jika 8088 juga terblokir di komputer lain, ganti `APP_PORT` dan sesuaikan `NEXT_PUBLIC_SITE_URL`. Alternatif cepat (butuh PowerShell admin): `net stop winnat && net start winnat`, tetapi memilih port lain lebih permanen.
 
 ## Alternatif: deploy ke Vercel + Turso
 
